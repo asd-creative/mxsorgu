@@ -26,9 +26,9 @@ function dnsbl_lists(): array
         ['dronebl', 'DroneBL', 'dnsbl.dronebl.org', 2, 'https://dronebl.org/lookup', null, false],
         ['sem', 'Spam Eating Monkey', 'bl.spameatingmonkey.net', 2, 'https://spameatingmonkey.com/', null, false],
         ['nordspam', 'Nordspam', 'bl.nordspam.com', 2, 'https://www.nordspam.com/', null, false],
-        ['uce1', 'UCEPROTECT 1. seviye', 'dnsbl-1.uceprotect.net', 3, 'https://www.uceprotect.net/en/rblcheck.php', null, false],
-        ['uce2', 'UCEPROTECT 2. seviye', 'dnsbl-2.uceprotect.net', 3, 'https://www.uceprotect.net/en/rblcheck.php', null, false],
-        ['uce3', 'UCEPROTECT 3. seviye', 'dnsbl-3.uceprotect.net', 3, 'https://www.uceprotect.net/en/rblcheck.php', null, false],
+        ['uce1', 'UCEPROTECT level 1', 'dnsbl-1.uceprotect.net', 3, 'https://www.uceprotect.net/en/rblcheck.php', null, false],
+        ['uce2', 'UCEPROTECT level 2', 'dnsbl-2.uceprotect.net', 3, 'https://www.uceprotect.net/en/rblcheck.php', null, false],
+        ['uce3', 'UCEPROTECT level 3', 'dnsbl-3.uceprotect.net', 3, 'https://www.uceprotect.net/en/rblcheck.php', null, false],
         ['backscatterer', 'Backscatterer', 'ips.backscatterer.org', 3, 'https://www.backscatterer.org/', null, false],
         ['justspam', 'JustSpam', 'dnsbl.justspam.org', 3, 'http://www.justspam.org/', null, false],
         ['spfbl', 'SPFBL', 'dnsbl.spfbl.net', 3, 'https://spfbl.net/en/delist/', 'spfbl', false],
@@ -94,7 +94,7 @@ function dnsbl_interpret(array $list, string $ip): array
             return ['listed', 'Code ' . $ip];
         case 'surbl':
             $w = [];
-            if ($last & 8) $w[] = 'oltalama';
+            if ($last & 8) $w[] = 'phishing';
             if ($last & 16) $w[] = 'malware';
             if ($last & 64) $w[] = 'spam / abuse';
             if ($last & 128) $w[] = 'compromised site';
