@@ -48,7 +48,7 @@ function dnsbl_lists(): array
     ];
 }
 
-/* Interpret a response code: ['listed'|'error'|'pbl', description] or null (not a meaningful listing) */
+/* Interpret a response code: ['listed'|'error'|'pbl'|'grey', description] or null (not a meaningful listing) */
 function dnsbl_interpret(array $list, string $ip): array
 {
     if (strpos($ip, '127.') !== 0) {
@@ -63,7 +63,7 @@ function dnsbl_interpret(array $list, string $ip): array
                 254 => 'Spamhaus does not answer queries that come from public (open) DNS resolvers',
                 255 => 'Spamhaus: query limit exceeded',
             ];
-            return ['error', $why[$last] ?? 'Spamhaus sorguyu reddetti'];
+            return ['error', $why[$last] ?? 'Spamhaus refused the query'];
         }
         return ['error', 'The list refused our query (rate limit)'];
     }
@@ -81,7 +81,7 @@ function dnsbl_interpret(array $list, string $ip): array
                 105 => 'Abused legitimate domain (malware)', 106 => 'Abused legitimate domain (botnet)'];
             if (strpos($ip, '127.0.1.') === 0) {
                 if ($last === 255) return ['error', 'Spamhaus DBL does not support this type of query'];
-                return ['listed', $m[$last] ?? 'Spamhaus DBL kodu ' . $ip];
+                return ['listed', $m[$last] ?? 'Spamhaus DBL code ' . $ip];
             }
             return ['error', 'Unexpected DBL response (' . $ip . ')'];
         case 'uribl':
@@ -90,7 +90,7 @@ function dnsbl_interpret(array $list, string $ip): array
             if ($last & 2) $w[] = 'blocklist';
             if ($last & 8) $w[] = 'red list';
             if ($w) return ['listed', 'URIBL: ' . implode(', ', $w)];
-            if ($last & 4) return ['pbl', 'URIBL grey list: domain commonly seen in bulk mail'];
+            if ($last & 4) return ['grey', 'URIBL grey list: domain commonly seen in bulk mail'];
             return ['listed', 'Code ' . $ip];
         case 'surbl':
             $w = [];
@@ -98,19 +98,19 @@ function dnsbl_interpret(array $list, string $ip): array
             if ($last & 16) $w[] = 'malware';
             if ($last & 64) $w[] = 'spam / abuse';
             if ($last & 128) $w[] = 'compromised site';
-            if ($last === 1) return ['error', 'SURBL sorgumuzu reddetti'];
-            return ['listed', 'SURBL: ' . ($w ? implode(', ', $w) : 'kod ' . $ip)];
+            if ($last === 1) return ['error', 'SURBL refused our query'];
+            return ['listed', 'SURBL: ' . ($w ? implode(', ', $w) : 'code ' . $ip)];
         case 'spfbl':
             if ($last === 2) return ['listed', 'SPFBL: bad reputation'];
             if ($last === 3) return ['listed', 'SPFBL: suspicious reputation'];
-            if ($last === 4) return ['pbl', 'SPFBL: IP that is not an end user or a mail server'];
+            if ($last === 4) return ['grey', 'SPFBL: IP that is neither an end user nor a known mail server'];
             return ['listed', 'Code ' . $ip];
         case 'rats':
             $m = [36 => 'Dynamic IP (end user)', 37 => 'No reverse DNS (PTR) record', 38 => 'Spam sending', 43 => 'Authenticated spam (compromised account)'];
-            return [$last === 36 || $last === 37 ? 'pbl' : 'listed', 'SpamRATS: ' . ($m[$last] ?? 'kod ' . $ip)];
+            return [$last === 36 || $last === 37 ? 'grey' : 'listed', 'SpamRATS: ' . ($m[$last] ?? 'code ' . $ip)];
     }
     if ($last === 1 && $list['kind'] === 'ip') {
-        return ['error', 'Liste sorgumuzu reddetti'];
+        return ['error', 'The list refused our query'];
     }
     return ['listed', 'Code ' . $ip];
 }
@@ -239,7 +239,7 @@ function dnsbl_check(array $ips, array $domains): array
             } else {
                 $row['status'] = $st;
                 $row['note'] = $why;
-                if ($st === 'listed' || $st === 'pbl') {
+                if ($st === 'listed' || $st === 'pbl' || $st === 'grey') {
                     $txtQ[] = [$q[$i][0], 'TXT', $kind, $target, $id];
                 }
             }
@@ -278,7 +278,7 @@ function dnsbl_check(array $ips, array $domains): array
     foreach ($targets as $key => $rows) {
         [$kind, $target] = explode(':', $key, 2) + [1 => ''];
         usort($rows, fn ($x, $y) => [$x['tier'], $x['name']] <=> [$y['tier'], $y['name']]);
-        $sum = ['listed' => 0, 'critical' => 0, 'pbl' => 0, 'clean' => 0, 'error' => 0, 'unknown' => 0];
+        $sum = ['listed' => 0, 'critical' => 0, 'pbl' => 0, 'grey' => 0, 'clean' => 0, 'error' => 0, 'unknown' => 0];
         foreach ($rows as $row) {
             $sum[$row['status']] = ($sum[$row['status']] ?? 0) + 1;
             if ($row['status'] === 'listed' && $row['tier'] === 1) {
@@ -301,7 +301,7 @@ function dnsbl_assess(array $bl): array
 {
     $points = 20;
     $issues = [];
-    $crit = $mid = $low = $pbl = $err = 0;
+    $crit = $mid = $low = $pbl = $grey = $err = 0;
     $critNames = [];
     foreach ($bl['targets'] as $t) {
         foreach ($t['lists'] as $l) {
@@ -316,6 +316,8 @@ function dnsbl_assess(array $bl): array
                 }
             } elseif ($l['status'] === 'pbl') {
                 $pbl++;
+            } elseif ($l['status'] === 'grey') {
+                $grey++;
             } elseif ($l['status'] === 'error' && $l['tier'] === 1) {
                 $err++;
             }
@@ -342,12 +344,17 @@ function dnsbl_assess(array $bl): array
             'This IP address is not considered suitable for sending mail directly. If a server was set up on a home connection, its mail will be rejected.',
             'Send mail through your provider\'s SMTP server (port 587, authenticated) or get a static IP.');
     }
+    if ($grey) {
+        $issues[] = issue('info', 'Listed on ' . $grey . ' grey list(s)', null,
+            'Grey lists only mark targets that are often seen in bulk mail. They are a hint, not a block.',
+            'Usually no action is needed. Check that SPF, DKIM and DMARC are in place.');
+    }
     if ($err) {
         $issues[] = issue('info', $err . ' major list(s) could not be queried', null,
             'We could not verify the result of these lists and did not count them as "clean".',
-            'Listenin kendi sitesinden kontrol edebilirsiniz.');
+            'You can check them on each list\'s own website.');
     }
-    if (!$crit && !$mid && !$low && !$pbl) {
+    if (!$crit && !$mid && !$low && !$pbl && !$grey) {
         $issues[] = issue('ok', 'You are not listed on any blocklist');
     }
     return ['points' => $points, 'max' => 20, 'issues' => $issues];

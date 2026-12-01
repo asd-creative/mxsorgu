@@ -33,6 +33,11 @@ Score: 92/100
 
 Options: `--json`, `--no-blocklist`, `--dkim-selector=NAME`, `--resolver=IP`.
 
+### Notes on results
+
+- **DKIM "not found" is not "no DKIM".** Only ~40 common selectors are tried. Large providers such as Gmail use selectors that are not on the list. Pass your own with `--dkim-selector=NAME`.
+- **Grey lists** (URIBL grey, SPFBL, some SpamRATS codes) are reported as information only, not as a block.
+
 ### About blocklists and DNS resolvers
 
 Blocklists are queried through your system resolver (`/etc/resolv.conf`). Spamhaus does **not** answer queries that arrive through big public resolvers such as 8.8.8.8 or 1.1.1.1. In that case the Spamhaus line is shown as "could not be queried", not as clean. For reliable results run a local resolver (for example Unbound) and pass `--resolver=127.0.0.1`, or get a free Spamhaus DQS key and set `spamhaus_dqs_key`. Spamhaus' free access is for low-volume, non-commercial use only.

@@ -31,7 +31,7 @@ function txt_records(array $res): array
 function mx_provider(string $host): ?string
 {
     $map = [
-        'google.com' => 'Google Workspace', 'googlemail.com' => 'Google Workspace',
+        'google.com' => 'Google (Gmail / Workspace)', 'googlemail.com' => 'Google (Gmail / Workspace)',
         'protection.outlook.com' => 'Microsoft 365', 'outlook.com' => 'Microsoft 365',
         'yandex.net' => 'Yandex 360', 'yandex.ru' => 'Yandex 360', 'zoho.com' => 'Zoho Mail', 'zoho.eu' => 'Zoho Mail',
         'icloud.com' => 'iCloud', 'protonmail.ch' => 'Proton Mail', 'mimecast.com' => 'Mimecast', 'pphosted.com' => 'Proofpoint',
@@ -422,7 +422,7 @@ function dmarc_check(string $domain): array
             'This subdomain has no DMARC record of its own; the parent domain\'s policy applies' . (isset($tags['sp']) ? ' (sp=' . $tags['sp'] . ')' : '') . '.', null);
     }
     if (!array_filter($issues, fn ($i) => in_array($i['lv'], ['bad', 'warn'], true))) {
-        array_unshift($issues, issue('ok', 'DMARC protection is active', 'Politika: ' . $effective));
+        array_unshift($issues, issue('ok', 'DMARC protection is active', 'Policy: ' . $effective));
     }
     return ['points' => max(0, $points), 'max' => 20, 'record' => $rec, 'tags' => $tags, 'policy' => $effective, 'inherited' => $inherited ? $org : null, 'issues' => $issues];
 }

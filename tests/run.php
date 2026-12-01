@@ -24,5 +24,6 @@ $k = dkim_key_info('v=DKIM1; k=rsa; p=');
 t('dkim_key_info empty key = revoked', !empty($k['revoked']));
 $src = file_get_contents(__DIR__ . '/../src/mail.php') . file_get_contents(__DIR__ . '/../src/dnsbl.php');
 t('no Turkish characters left in messages', !preg_match('/[çğıöşüÇĞİÖŞÜ]/u', $src));
+t('no Turkish words left in messages', !preg_match('/\b(Politika|Listenin|sorgu|reddetti|kodu|kontrol edebilirsiniz|Liste sorgumuzu)\b/u', $src));
 
 exit($fail ? 1 : 0);
