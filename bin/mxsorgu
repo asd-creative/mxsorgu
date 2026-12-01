@@ -1,0 +1,89 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/../src/bootstrap.php';
+
+$args = array_slice($argv, 1);
+$json = in_array('--json', $args, true);
+$noBl = in_array('--no-blocklist', $args, true);
+$resolver = null;
+$selector = null;
+$domainArg = null;
+foreach ($args as $i => $a) {
+    if (str_starts_with($a, '--resolver=')) {
+        $resolver = substr($a, 11);
+    } elseif (str_starts_with($a, '--dkim-selector=')) {
+        $selector = strtolower(substr($a, 16));
+    } elseif (in_array($a, ['-h', '--help'], true)) {
+        fwrite(STDOUT, "Usage: mxsorgu <domain> [--json] [--no-blocklist] [--dkim-selector=NAME] [--resolver=IP]\n\n"
+            . "Checks MX, SPF, DMARC, DKIM and (optionally) blocklists for a domain and prints a score out of 100.\n"
+            . "Note: blocklist checks need a private/local DNS resolver. Public resolvers (8.8.8.8, 1.1.1.1) are refused by Spamhaus.\n");
+        exit(0);
+    } elseif ($a[0] !== '-') {
+        $domainArg = $a;
+    }
+}
+if ($domainArg === null) {
+    fwrite(STDERR, "Usage: mxsorgu <domain> [--json]\n");
+    exit(2);
+}
+$domain = norm_domain($domainArg);
+if ($domain === null) {
+    fwrite(STDERR, "Not a valid domain name: $domainArg\n");
+    exit(2);
+}
+if ($resolver) {
+    mxsorgu_configure(['resolvers' => [$resolver]]);
+}
+
+$report = ['domain' => $domain, 'checks' => []];
+$report['checks']['mx'] = mx_check($domain);
+$report['checks']['spf'] = spf_check($domain);
+$report['checks']['dmarc'] = dmarc_check($domain);
+$report['checks']['dkim'] = dkim_check($domain, $selector);
+if (!$noBl) {
+    $r = dns()->resolveMany([[$domain, 'A'], [$domain, 'MX']]);
+    $ips = array_slice(array_values(array_unique(Dns::only($r[0], 'A'))), 0, 3);
+    $mx = Dns::only($r[1], 'MX');
+    usort($mx, fn ($a, $b) => $a['pri'] <=> $b['pri']);
+    if ($mx) {
+        $mr = dns()->resolveMany(array_map(fn ($m) => [$m['host'], 'A'], array_slice($mx, 0, 3)));
+        foreach ($mr as $x) {
+            foreach (Dns::only($x, 'A') as $ip) {
+                $ips[] = $ip;
+            }
+        }
+    }
+    $ips = array_slice(array_values(array_unique($ips)), 0, 5);
+    $bl = dnsbl_check($ips, [$domain]);
+    $report['checks']['blocklist'] = dnsbl_assess($bl);
+}
+
+$points = $max = 0;
+foreach ($report['checks'] as $c) {
+    if ($c['points'] !== null) {
+        $points += (int) $c['points'];
+        $max += (int) $c['max'];
+    }
+}
+$report['score'] = $max > 0 ? (int) round($points * 100 / $max) : null;
+
+if ($json) {
+    echo json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+$icon = ['ok' => '[ OK ]', 'info' => '[info]', 'warn' => '[WARN]', 'bad' => '[FAIL]'];
+echo "mxsorgu report for $domain\n", str_repeat('=', 40), "\n";
+foreach ($report['checks'] as $name => $c) {
+    $p = $c['points'] === null ? 'n/a' : $c['points'] . '/' . $c['max'];
+    echo "\n", strtoupper($name), "  ($p)\n";
+    foreach ($c['issues'] as $i) {
+        echo '  ', $icon[$i['lv']] ?? '[    ]', ' ', $i['t'], isset($i['d']) ? ' - ' . $i['d'] : '', "\n";
+        if (isset($i['fix'])) {
+            echo "         fix: ", $i['fix'], "\n";
+        }
+    }
+}
+echo "\nScore: ", $report['score'] === null ? 'n/a' : $report['score'] . '/100', "\n";

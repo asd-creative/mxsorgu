@@ -1,0 +1,10 @@
+{
+    "name": "asd-creative/mxsorgu",
+    "description": "Dependency-free PHP library and CLI that checks a domain's e-mail health: MX, SPF, DKIM, DMARC and DNS blocklists.",
+    "license": "MIT",
+    "type": "library",
+    "keywords": ["spf", "dkim", "dmarc", "mx", "dnsbl", "email", "deliverability", "dns"],
+    "require": { "php": ">=8.1" },
+    "bin": ["bin/mxsorgu"],
+    "autoload": { "files": ["src/bootstrap.php"] }
+}
